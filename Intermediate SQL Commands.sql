@@ -192,9 +192,105 @@ SELECT
     ) AS email_address
 FROM employee_demographics;
 
+-- Case Statement
 
+-- Age categories
+SELECT first_name, last_name, age,
+    CASE
+        WHEN age < 30 THEN 'Young'
+        WHEN age BETWEEN 30 AND 45 THEN 'Mid-Career'
+        WHEN age > 45 THEN 'Senior'
+        ELSE 'Unknown'
+    END AS age_category
+FROM employee_demographics;
 
+-- salary labels
+select first_name, last_name, salary,
+CASE
+	WHEN salary<50000 THEN salary*1.05
+	WHEN salary >=50000 THEN salary*1.07
+END AS New_salary,
+CASE 
+	When dept_id=6 THEN salary*0.1
+END AS Bonus
+from employee_salary;
 
+SELECT first_name, last_name, salary,
+    CASE
+        WHEN salary > 70000 THEN 'High Earner'
+        WHEN salary > 50000 THEN 'Mid Earner'
+        ELSE 'Entry Level'
+    END AS salary_level
+FROM employee_salary;
 
+-- Combining Multiple Conditions
+SELECT first_name, last_name, gender, age,
+    CASE
+        WHEN gender = 'Female' AND age < 35 THEN 'Young Female'
+        WHEN gender = 'Female' AND age >= 35 THEN 'Senior Female'
+        WHEN gender = 'Male' AND age < 35 THEN 'Young Male'
+        WHEN gender = 'Male' AND age >= 35 THEN 'Senior Male'
+        ELSE 'Other'
+    END AS demographic_group
+FROM employee_demographics;
+
+-- Using CASE in ORDER BY
+SELECT first_name, last_name, salary
+FROM employee_salary
+ORDER BY 
+    CASE
+        WHEN salary > 70000 THEN 1
+        WHEN salary > 50000 THEN 2
+        ELSE 3
+    END,
+    salary DESC;
+    
+-- Using CASE with GROUP BY and Aggregates
+SELECT 
+    CASE
+        WHEN age < 30 THEN 'Young'
+        WHEN age BETWEEN 30 AND 45 THEN 'Mid-Career'
+        WHEN age > 45 THEN 'Senior'
+        ELSE 'Unknown'
+    END AS age_category,
+    COUNT(demo.employee_id) AS employee_count,
+    AVG(salary) AS avg_salary
+FROM employee_demographics AS demo
+JOIN employee_salary AS sal
+    ON demo.employee_id = sal.employee_id
+GROUP BY age_category;
+
+-- Creating Custom Flags
+SELECT demo.first_name, demo.last_name, salary, age,
+    CASE
+        WHEN salary > 60000 AND age > 35 THEN 'Yes'
+        ELSE 'No'
+    END AS gets_bonus
+FROM employee_demographics AS demo
+JOIN employee_salary AS sal
+    ON demo.employee_id = sal.employee_id;
      
      
+-- Using CASE in WHERE Clause
+SELECT first_name, last_name, dept_id, salary
+FROM employee_salary
+WHERE 
+    CASE
+        WHEN dept_id = 1 THEN salary > 60000
+        WHEN dept_id = 3 THEN salary > 50000
+        ELSE salary > 40000
+    END;
+    
+-- Nested CASE Statements
+SELECT demo.first_name, demo.last_name, salary, gender,
+    CASE
+        WHEN salary > 70000 THEN 
+            CASE 
+                WHEN gender = 'Female' THEN 'High-Earning Female'
+                ELSE 'High-Earning Male'
+            END
+        ELSE 'Standard Earner'
+    END AS category
+FROM employee_demographics AS demo
+JOIN employee_salary AS sal
+    ON demo.employee_id = sal.employee_id;

@@ -294,3 +294,139 @@ SELECT demo.first_name, demo.last_name, salary, gender,
 FROM employee_demographics AS demo
 JOIN employee_salary AS sal
     ON demo.employee_id = sal.employee_id;
+    
+-- Sub Queries in SQL
+select *
+from employee_demographics
+where employee_id in
+		( select employee_id
+          from employee_salary
+          where dept_id = 1);
+          
+select first_name, salary,
+(select AVG(salary)
+from employee_salary)
+from employee_salary;
+
+select gender, avg(age),max(age),min(age),count(age)
+from employee_demographics
+group by gender;
+
+select *
+from
+(
+	select gender, avg(age),max(age),min(age),count(age)
+	from employee_demographics
+	group by gender) As agg_table;
+    
+select gender,max(`MAX(age)`)
+from
+(
+	select gender, avg(age),max(age),min(age),count(age)
+	from employee_demographics
+	group by gender) As agg_table
+group by gender;
+
+select max(max_age)
+from
+(
+	select gender, 
+    avg(age) As avg_age,
+    max(age) As max_age,
+    min(age) AS min_age,
+    count(age)
+	from employee_demographics
+	group by gender) As agg_table;
+    
+--  Find employees who earn more than the average salary
+SELECT first_name, last_name, salary
+FROM employee_salary
+WHERE salary > (SELECT AVG(salary) 
+				FROM employee_salary);
+
+-- Find employees in the same department as Leslie Knope
+SELECT first_name, last_name, dept_id
+FROM employee_salary
+WHERE dept_id = (SELECT dept_id 
+				FROM employee_salary 
+                WHERE first_name = 'Leslie' AND last_name = 'Knope');
+                
+-- Find employees who work in departments where someone earns over 70000
+SELECT first_name, last_name, dept_id
+FROM employee_salary
+WHERE dept_id IN (SELECT dept_id 
+				  FROM employee_salary 
+                  WHERE salary > 70000);
+                  
+-- Find employees who are NOT in high-earning departments
+SELECT first_name, last_name, dept_id
+FROM employee_salary
+WHERE dept_id NOT IN (SELECT dept_id 
+                      FROM employee_salary 
+                      WHERE salary > 70000);
+                      
+-- Find the average salary by department, then find departments above the overall average
+SELECT dept_id, avg_dept_salary
+FROM (
+    SELECT dept_id, AVG(salary) AS avg_dept_salary
+    FROM employee_salary
+    GROUP BY dept_id
+) AS dept_avg
+WHERE avg_dept_salary > (SELECT AVG(salary) FROM employee_salary);
+
+-- Show each employee's salary and how it compares to the average
+SELECT 
+    first_name,
+    last_name,
+    salary,
+    (SELECT AVG(salary) FROM employee_salary) AS company_avg,
+    salary - (SELECT AVG(salary) FROM employee_salary) AS diff_from_avg
+FROM employee_salary;
+
+-- Find employees who earn more than the average salary in their department
+SELECT first_name, last_name, dept_id, salary
+FROM employee_salary AS emp1
+WHERE salary > (
+    SELECT AVG(salary)
+    FROM employee_salary AS emp2
+    WHERE emp1.dept_id = emp2.dept_id
+);
+
+-- Find the highest earner in each department
+SELECT first_name, last_name, dept_id, salary
+FROM employee_salary AS emp1
+WHERE salary = (
+    SELECT MAX(salary)
+    FROM employee_salary AS emp2
+    WHERE emp1.dept_id = emp2.dept_id
+);
+
+-- Find employees who have a matching record in the demographics table
+SELECT first_name, last_name
+FROM employee_salary AS sal
+WHERE EXISTS (
+    SELECT 1
+    FROM employee_demographics AS demo
+    WHERE demo.employee_id = sal.employee_id
+);
+
+-- Find departments that have no employees
+SELECT department_name
+FROM parks_departments AS dept
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM employee_salary AS sal
+    WHERE sal.dept_id = dept.department_id
+);
+
+-- Find employees who earn more than at least one person in department 1
+SELECT first_name, salary
+FROM employee_salary
+WHERE salary > ANY (SELECT salary FROM employee_salary WHERE dept_id = 1);
+
+-- Find employees who earn more than everyone in department 1
+SELECT first_name, salary
+FROM employee_salary
+WHERE salary > ALL (SELECT salary FROM employee_salary WHERE dept_id = 1);
+
+

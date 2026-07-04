@@ -228,3 +228,192 @@ FROM temp_employee_ranks r
 JOIN temp_dept_averages d ON r.dept_id = d.dept_id
 WHERE r.dept_rank <= 3
 ORDER BY r.dept_id, r.dept_rank;
+
+-- Stored Procedures in SQL
+
+CREATE PROCEDURE large_salaries()
+SELECT *
+FROM employee_salary
+WHERE salary >= 60000;
+
+CALL large_salaries();
+
+-- Now how we have written is not actually best practice.alter
+-- Usually when writing a stored procedure you don't have a simple query like that. It's usually more complex
+
+-- if we tried to add another query to this stored procedure it wouldn't work. It's a separate query:
+CREATE PROCEDURE large_salaries2()
+SELECT *
+FROM employee_salary
+WHERE salary >= 60000;
+SELECT *
+FROM employee_salary
+WHERE salary >= 50000;
+
+DELIMITER $$
+CREATE PROCEDURE large_salaries2()
+BEGIN
+	SELECT *
+	FROM employee_salary
+	WHERE salary >= 60000;
+	SELECT *
+	FROM employee_salary
+	WHERE salary >= 50000;
+END $$
+
+-- now we change the delimiter back after we use it to make it default again
+DELIMITER ;
+
+-- let's refresh to see the SP
+-- now we can run this stored procedure
+CALL large_salaries2();
+
+-- it's going to drop the procedure if it already exists.
+USE `parks_and_recreation`;
+DROP procedure IF EXISTS `large_salaries3`;
+-- it automatically adds the dilimiter for us
+DELIMITER $$
+CREATE PROCEDURE large_salaries3()
+BEGIN
+	SELECT *
+	FROM employee_salary
+	WHERE salary >= 60000;
+	SELECT *
+	FROM employee_salary
+	WHERE salary >= 50000;
+END $$
+
+DELIMITER ;
+
+CALL large_order_totals3();
+
+-- we can also add parameters
+USE `parks_and_recreation`;
+DROP procedure IF EXISTS `large_salaries3`;
+-- it automatically adds the dilimiter for us
+DELIMITER $$
+CREATE PROCEDURE large_salaries3(employee_id_param INT)
+BEGIN
+	SELECT *
+	FROM employee_salary
+	WHERE salary >= 60000
+    AND employee_id_param = employee_id;
+END $$
+
+DELIMITER ;
+
+CALL large_salaries3(1);
+
+-- shows all employees with their department names
+DELIMITER $$
+CREATE PROCEDURE GetAllEmployees()
+BEGIN
+    SELECT 
+        e.first_name,
+        e.last_name,
+        e.salary,
+        d.department_name
+    FROM employee_salary e
+    JOIN parks_departments d ON e.dept_id = d.department_id
+    ORDER BY d.department_name, e.last_name;
+END $$
+DELIMITER ;
+
+CALL GetAllEmployees();
+
+-- Stored Procedure with IN Parameters (Input)
+
+DELIMITER $$
+CREATE PROCEDURE GetEmployeesByDepartment(IN dept_id_input INT)
+BEGIN
+    SELECT 
+        first_name,
+        last_name,
+        salary,
+        occupation
+    FROM employee_salary
+    WHERE dept_id = dept_id_input;
+END $$
+DELIMITER ;
+
+CALL GetEmployeesByDepartment(1);  -- Returns all employees in department 1
+CALL GetEmployeesByDepartment(3);  -- Returns all employees in department 3
+
+-- Multiple IN Parameters
+
+DELIMITER $$
+CREATE PROCEDURE GetEmployeesBySalaryRange(IN min_salary INT, IN max_salary INT)
+BEGIN
+    SELECT 
+        first_name,
+        last_name,
+        salary
+    FROM employee_salary
+    WHERE salary BETWEEN min_salary AND max_salary
+    ORDER BY salary DESC;
+END $$
+DELIMITER ;
+
+CALL GetEmployeesBySalaryRange(50000, 70000);
+CALL GetEmployeesBySalaryRange(70000, 100000);
+
+-- OUT Parameters (Output)
+
+DELIMITER $$
+CREATE PROCEDURE GetDepartmentStats(IN dept_id_input INT, OUT emp_count INT, OUT avg_sal DECIMAL(10,2))
+BEGIN
+    SELECT COUNT(*), AVG(salary) INTO emp_count, avg_sal
+    FROM employee_salary
+    WHERE dept_id = dept_id_input;
+END $$
+DELIMITER ;
+
+CALL GetDepartmentStats(1, @count, @avg_salary);
+SELECT @count AS employee_count, @avg_salary AS average_salary;
+
+-- INOUT Parameters (Input AND Output). INOUT parameters can both receive a value and return a modified value.
+
+DELIMITER $$
+CREATE PROCEDURE DoubleSalary(INOUT salary_value INT)
+BEGIN
+    SET salary_value = salary_value * 2;
+END $$
+DELIMITER ;
+
+SET @my_salary = 50000;
+CALL DoubleSalary(@my_salary);
+SELECT @my_salary;  -- Result: 100000
+
+-- Stored Procedure with Control Flow (IF/ELSE)
+
+DELIMITER $$
+CREATE PROCEDURE GetSalaryCategory(IN emp_id INT)
+BEGIN
+    DECLARE emp_salary INT;
+    DECLARE category VARCHAR(20);
+    
+    -- Get the salary
+    SELECT salary INTO emp_salary
+    FROM employee_salary
+    WHERE employee_id = emp_id;
+    
+    -- Determine category
+    IF emp_salary > 70000 THEN
+        SET category = 'High Earner';
+    ELSEIF emp_salary > 50000 THEN
+        SET category = 'Mid Earner';
+    ELSE
+        SET category = 'Entry Level';
+    END IF;
+    
+    -- Return result
+    SELECT 
+        emp_id AS employee_id,
+        emp_salary AS salary,
+        category AS salary_category;
+END $$
+DELIMITER ;
+
+CALL GetSalaryCategory(1);  -- Leslie Knope
+CALL GetSalaryCategory(3);  -- Tom Haverford
+

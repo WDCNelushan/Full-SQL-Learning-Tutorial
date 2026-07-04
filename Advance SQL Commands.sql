@@ -417,3 +417,264 @@ DELIMITER ;
 CALL GetSalaryCategory(1);  -- Leslie Knope
 CALL GetSalaryCategory(3);  -- Tom Haverford
 
+-- Triggers in SQL
+
+USE parks_and_recreation;
+DELIMITER $$
+
+CREATE TRIGGER employee_insert2
+	AFTER INSERT ON employee_salary
+    FOR EACH ROW
+    
+BEGIN
+    INSERT INTO employee_demographics (employee_id, first_name, last_name) VALUES (NEW.employee_id,NEW.first_name,NEW.last_name);
+END $$
+
+DELIMITER ; 
+
+INSERT INTO employee_salary (employee_id, first_name, last_name, occupation, salary, dept_id)
+VALUES(13, 'Jean-Ralphio', 'Saperstein', 'Entertainment 720 CEO', 1000000, NULL);
+
+select * 
+from parks_and_recreation.employee_demographics;
+
+select * 
+from parks_and_recreation.employee_salary;
+
+select * 
+from parks_and_recreation.parks_departments;
+
+-- Example 1: AFTER INSERT Trigger (Logging)
+
+-- create an audit log table
+CREATE TABLE audit_log (
+    log_id INT AUTO_INCREMENT PRIMARY KEY,
+    action VARCHAR(50),
+    table_name VARCHAR(50),
+    employee_id INT,
+    changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- create a trigger that logs every new employee added
+DELIMITER $$
+
+CREATE TRIGGER after_employee_insert
+AFTER INSERT ON employee_demographics
+FOR EACH ROW
+BEGIN
+    INSERT INTO audit_log (action, table_name, employee_id)
+    VALUES ('INSERT', 'employee_demographics', NEW.employee_id);
+END $$
+
+DELIMITER ;
+
+-- Test it
+INSERT INTO employee_demographics (employee_id, first_name, last_name, age, gender, birth_date)
+VALUES (14, 'Violet', 'Grunemann', 5, 'Female', '2021-01-01');
+
+SELECT * FROM audit_log;
+-- You'll see a new log entry automatically created!
+
+-- Example 2: BEFORE INSERT Trigger (Validation/Auto-fill)
+
+-- Let's automatically set a default age if none is provided:
+DELIMITER $$
+
+CREATE TRIGGER before_employee_insert
+BEFORE INSERT ON employee_demographics
+FOR EACH ROW
+BEGIN
+    IF NEW.age IS NULL THEN
+        SET NEW.age = 0;
+    END IF;
+    
+    IF NEW.first_name IS NULL OR NEW.first_name = '' THEN
+        SIGNAL SQLSTATE '45000' 
+        SET MESSAGE_TEXT = 'First name cannot be empty!';
+    END IF;
+END $$
+
+DELIMITER ;
+
+-- This works (age auto-filled to 0)
+INSERT INTO employee_demographics (employee_id, first_name, last_name, gender, birth_date)
+VALUES (15, 'Test', 'User', 'Male', '1990-01-01');
+
+-- This fails with error (first name empty)
+INSERT INTO employee_demographics (employee_id, first_name, last_name, age, gender, birth_date)
+VALUES (16, '', 'User', 25, 'Male', '1990-01-01');
+
+-- Example 3: AFTER UPDATE Trigger (Tracking Changes)
+
+-- Create a salary history table:
+CREATE TABLE salary_history (
+    history_id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT,
+    old_salary INT,
+    new_salary INT,
+    change_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Now create a trigger to log salary changes:
+DELIMITER $$
+
+CREATE TRIGGER after_salary_update
+AFTER UPDATE ON employee_salary
+FOR EACH ROW
+BEGIN
+    IF OLD.salary != NEW.salary THEN
+        INSERT INTO salary_history (employee_id, old_salary, new_salary)
+        VALUES (OLD.employee_id, OLD.salary, NEW.salary);
+    END IF;
+END $$
+
+DELIMITER ;
+
+-- Give Leslie a raise
+UPDATE employee_salary SET salary = 85000 WHERE employee_id = 1;
+
+-- Check the history
+SELECT * FROM salary_history;
+-- You'll see Leslie's salary change from 75000 to 85000
+
+
+-- Example 4: BEFORE DELETE Trigger (Prevent Deletion)
+-- Let's prevent anyone from deleting employees in department 1:
+
+DELIMITER $$
+
+CREATE TRIGGER before_employee_delete
+BEFORE DELETE ON employee_salary
+FOR EACH ROW
+BEGIN
+    IF OLD.dept_id = 1 THEN
+        SIGNAL SQLSTATE '45000' 
+        SET MESSAGE_TEXT = 'Cannot delete employees from Department 1!';
+    END IF;
+END $$
+
+DELIMITER ;
+
+-- This fails (Leslie is in dept 1)
+DELETE FROM employee_salary WHERE employee_id = 1;
+
+-- This works (Ann is in dept 4)
+DELETE FROM employee_salary WHERE employee_id = 7;
+
+-- Example 5: AFTER DELETE Trigger (Cleanup)
+-- When an employee is deleted from demographics, also clean up their salary record:
+
+DELIMITER $$
+
+CREATE TRIGGER after_employee_delete
+AFTER DELETE ON employee_demographics
+FOR EACH ROW
+BEGIN
+    DELETE FROM employee_salary WHERE employee_id = OLD.employee_id;
+    
+    INSERT INTO audit_log (action, table_name, employee_id)
+    VALUES ('DELETE', 'employee_demographics', OLD.employee_id);
+END $$
+
+DELIMITER ;
+
+
+-- Events in SQL
+
+show variables Like "event%";
+
+-- Example 1: One-Time Event
+-- Create an event that runs once at a specific time:
+
+DELIMITER $$
+
+CREATE EVENT birthday_reminder
+ON SCHEDULE AT '2026-07-05 09:00:00'
+DO
+BEGIN
+    INSERT INTO audit_log (action, table_name)
+    VALUES ('REMINDER', 'Check birthdays today!');
+END $$
+
+DELIMITER ;
+
+-- Example 2: Recurring Event (Every Hour)
+-- Create an event that logs database stats every hour:
+DELIMITER $$
+
+CREATE EVENT daily_cleanup
+ON SCHEDULE EVERY 1 DAY
+STARTS (TIMESTAMP(CURRENT_DATE) + INTERVAL 1 DAY)
+DO
+BEGIN
+    DELETE FROM audit_log 
+    WHERE changed_at < DATE_SUB(NOW(), INTERVAL 30 DAY);
+    
+    INSERT INTO audit_log (action, table_name)
+    VALUES ('CLEANUP', 'Removed logs older than 30 days');
+END $$
+
+DELIMITER ;
+
+-- Example 4: Weekly Salary Report Event
+-- Create an event that generates a weekly salary summary:
+
+DELIMITER $$
+
+CREATE EVENT weekly_salary_report
+ON SCHEDULE EVERY 1 WEEK
+STARTS '2026-07-06 08:00:00'
+DO
+BEGIN
+    CREATE TEMPORARY TABLE IF NOT EXISTS weekly_reports (
+        report_date DATE,
+        total_employees INT,
+        avg_salary DECIMAL(10,2),
+        total_payroll INT
+    );
+    
+    INSERT INTO weekly_reports
+    SELECT 
+        CURDATE(),
+        COUNT(*),
+        AVG(salary),
+        SUM(salary)
+    FROM employee_salary;
+END $$
+
+DELIMITER ;
+
+-- Example 5: Event with Complex Schedule
+-- Run every 15 minutes during business hours (9 AM to 5 PM):
+
+DELIMITER $$
+
+CREATE EVENT business_hours_monitor
+ON SCHEDULE EVERY 15 MINUTE
+STARTS CURRENT_TIMESTAMP
+DO
+BEGIN
+    IF HOUR(NOW()) BETWEEN 9 AND 17 THEN
+        -- Only run during business hours
+        INSERT INTO audit_log (action, table_name)
+        VALUES ('MONITOR', CONCAT('Active at ', NOW()));
+    END IF;
+END $$
+
+DELIMITER ;
+
+-- we can drop or alter these events like this:
+DROP EVENT IF EXISTS delete_retirees;
+DELIMITER $$
+CREATE EVENT delete_retirees
+ON SCHEDULE EVERY 30 SECOND
+DO BEGIN
+	DELETE
+	FROM parks_and_recreation.employee_demographics
+    WHERE age >= 60;
+END $$
+
+
+-- if we run it again you can see Jerry is now fired -- or I mean retired
+SELECT * 
+FROM parks_and_recreation.employee_demographics;

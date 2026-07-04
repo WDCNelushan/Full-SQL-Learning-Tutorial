@@ -75,7 +75,7 @@ VALUES
 ('Finance');
 
 
-
+ALTER TABLE employee_salary ADD PRIMARY KEY (employee_id);
 
 
 

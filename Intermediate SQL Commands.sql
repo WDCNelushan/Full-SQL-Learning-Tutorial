@@ -516,5 +516,51 @@ JOIN employee_salary sal
 	ON dem.employee_id = sal.employee_id
 ;
 
+-- Divide employees into 4 salary quartiles
+SELECT first_name, salary,
+    NTILE(4) OVER (ORDER BY salary DESC) AS quartile
+FROM employee_salary;
 
+-- Compare each employee's salary to the previous employee's salary
+SELECT first_name, salary,
+    LAG(salary) OVER (ORDER BY salary) AS previous_salary,
+    salary - LAG(salary) OVER (ORDER BY salary) AS diff_from_previous
+FROM employee_salary;
+
+-- Compare salary to the next higher earner
+SELECT first_name, salary,
+    LEAD(salary) OVER (ORDER BY salary) AS next_higher_salary,
+    LEAD(salary) OVER (ORDER BY salary) - salary AS diff_to_next
+FROM employee_salary;
+
+-- Running total of salaries (ordered by employee_id)
+SELECT first_name, salary,
+    SUM(salary) OVER (ORDER BY employee_id) AS running_total
+FROM employee_salary;
+
+-- Total salary per department (without collapsing rows)
+SELECT first_name, dept_id, salary,
+    SUM(salary) OVER (PARTITION BY dept_id) AS dept_total_salary,
+    AVG(salary) OVER (PARTITION BY dept_id) AS dept_avg_salary,
+    COUNT(*) OVER (PARTITION BY dept_id) AS dept_employee_count
+FROM employee_salary;
+
+-- Find the Top Earner in Each Department
+WITH RankedSalaries AS (
+    SELECT first_name, last_name, dept_id, salary,
+        ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rank_num
+    FROM employee_salary
+)
+SELECT first_name, last_name, dept_id, salary
+FROM RankedSalaries
+WHERE rank_num = 1;
+
+WITH RankedSalaries AS (
+    SELECT first_name, last_name, dept_id, salary,
+        RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rank_num
+    FROM employee_salary
+)
+SELECT first_name, last_name, dept_id, salary
+FROM RankedSalaries
+WHERE rank_num = 1;
 

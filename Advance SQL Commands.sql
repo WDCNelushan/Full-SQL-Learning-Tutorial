@@ -153,3 +153,78 @@ WITH HighEarners AS (
 UPDATE employee_salary
 SET salary = salary * 1.1
 WHERE employee_id IN (SELECT employee_id FROM HighEarners);
+
+-- Temporary Tables in SQL
+
+-- Creating a Temporary Table from Scratch
+
+CREATE TEMPORARY TABLE temp_dept_stats (
+    dept_id INT,
+    dept_name VARCHAR(50),
+    avg_salary DECIMAL(10,2),
+    employee_count INT
+);
+
+INSERT INTO temp_dept_stats
+SELECT 
+    e.dept_id,
+    d.department_name,
+    AVG(e.salary),
+    COUNT(*)
+FROM employee_salary e
+JOIN parks_departments d ON e.dept_id = d.department_id
+GROUP BY e.dept_id, d.department_name;
+
+SELECT * FROM temp_dept_stats WHERE avg_salary > 50000;
+
+-- Creating a Temp Table from a Query (Faster!)
+
+CREATE TEMPORARY TABLE temp_high_earners1 AS
+SELECT first_name, last_name, salary, dept_id
+FROM employee_salary
+WHERE salary > 60000;
+
+-- Query 1: Count high earners by department
+SELECT dept_id, COUNT(*) AS high_earner_count
+FROM temp_high_earners1
+GROUP BY dept_id;
+
+-- Query 2: Find high earners in Parks and Recreation
+SELECT first_name, last_name, salary
+FROM temp_high_earners
+WHERE dept_id = 1;
+
+-- Multi-Step Analysis with Temporary Tables
+
+-- Create a temp table with employee rankings
+CREATE TEMPORARY TABLE temp_employee_ranks AS
+SELECT 
+    first_name,
+    last_name,
+    salary,
+    dept_id,
+    ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS dept_rank,
+    RANK() OVER (ORDER BY salary DESC) AS overall_rank
+FROM employee_salary;
+
+-- Create another temp table for department averages
+CREATE TEMPORARY TABLE temp_dept_averages AS
+SELECT 
+    dept_id,
+    AVG(salary) AS dept_avg,
+    MAX(salary) AS dept_max
+FROM employee_salary
+GROUP BY dept_id;
+
+-- Join them for final analysis
+SELECT 
+    r.first_name,
+    r.last_name,
+    r.salary,
+    r.dept_rank,
+    d.dept_avg,
+    r.salary - d.dept_avg AS diff_from_dept_avg
+FROM temp_employee_ranks r
+JOIN temp_dept_averages d ON r.dept_id = d.dept_id
+WHERE r.dept_rank <= 3
+ORDER BY r.dept_id, r.dept_rank;
